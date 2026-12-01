@@ -12,15 +12,27 @@ require "i18n"
 require 'parser'
 require 'fetcher'
 require 'daily'
+require 'uri'
 
 USE_DB = ENV['GOPHERPEDIA_DB_URI'] != nil
 
-I18n.load_path += Dir[File.expand_path("config/locales") + "/*.yml"]
-I18n.default_locale = :en # (note that `en` is already the default!)
+I18n.load_path = Dir[File.join(__dir__, "config/locales", "*.yml")]
+
+I18n.default_locale = :en
+I18n.backend.load_translations
+
+puts "Locale files: #{I18n.load_path.inspect}"
+puts "Available locales: #{I18n.available_locales.inspect}"
+puts "Danish translation: #{I18n.t('index.welcome', locale: :da)}"
 
 port = ENV.fetch('GOPHER_PORT', 70).to_i
 host = ENV.fetch('GOPHER_HOST', '0.0.0.0')
 
+public_host = ENV.fetch(
+  'GOPHER_PUBLIC_HOST',
+  'localhost'
+  #'gopherpedia.gopherspace.dk'
+)
 
 puts "HOST #{host} PORT #{port}"
 puts "Locales: #{I18n.load_path.inspect}"
@@ -56,21 +68,37 @@ set :non_blocking, false
 set :host, host
 set :port, port
 
-LOCALE_MATCH = Regexp.new(/^\/lang=(\w+)/)
+
+LOCALE_MATCH = %r{\A/lang=(\w+)}
 
 before_action do |selector, params|
-  puts "***** #{selector}"
+  selector = URI::DEFAULT_PARSER.unescape(selector)
+
+  puts "REQUEST: #{selector}"
+
   if re = LOCALE_MATCH.match(selector)
-    params['lang'] = re[1]
-    selector = selector.gsub(/#{re[0]}/, '')
-    selector = "/" if selector.nil? || selector == ""
-    puts "Setting locale to #{params['lang']} #{selector}"
-    I18n.locale = params['lang']
+    requested_locale = re[1].to_sym
+
+    if I18n.available_locales.include?(requested_locale)
+      params['lang'] = requested_locale.to_s
+      selector = selector.sub(LOCALE_MATCH, '')
+      selector = '/' if selector.empty?
+
+      I18n.locale = requested_locale
+
+      puts "Setting locale to #{I18n.locale}: #{selector}"
+    else
+      I18n.locale = I18n.default_locale
+      params['lang'] = I18n.default_locale.to_s
+    end
   else
-    params['lang'] = I18n.locale = I18n.default_locale
+    params['lang'] = I18n.default_locale.to_s
+    I18n.locale = I18n.default_locale
   end
+
   return selector, params
 end
+
 
 #
 # main index for the server
@@ -87,7 +115,7 @@ menu :index do |pagelist, featured, locale|
 
   # ask for some input
   #text I18n.t('index.search_header')
-  input I18n.t('index.search_input'), "#{prefix}/lookup", 'gopherpedia.gopherspace.dk'
+  input I18n.t('index.search_input'), "#{prefix}/lookup", public_host
   br
 
   width(32)
@@ -95,7 +123,7 @@ menu :index do |pagelist, featured, locale|
   br
   width(67)
   featured.reverse.each do |f|
-    text_link "#{f[:date].strftime(I18n.t('.date'))}: #{f[:title]}", "#{prefix}/#{f[:title]}", 'gopherpedia.gopherspace.dk'
+    text_link "#{f[:date].strftime(I18n.t('.date'))}: #{f[:title]}", "#{prefix}/#{f[:title]}", public_host
   end
   br
 
@@ -104,7 +132,7 @@ menu :index do |pagelist, featured, locale|
   br
   width(67)
   pagelist.each do |p|
-    text_link p, "/#{prefix}/#{p}", 'gopherpedia.gopherspace.dk'
+    text_link p, "/#{prefix}/#{p}", public_host
   end
   br
 
@@ -115,12 +143,12 @@ menu :index do |pagelist, featured, locale|
     if I18n.available_locales.count > 1
     block I18n.t('index.pick_a_language')
     I18n.available_locales.each do |locale|
-      menu I18n.t(:name, locale:), "/lang=#{locale}", 'gopherpedia.gopherspace.dk'
+      menu I18n.t(:name, locale:), "/lang=#{locale}", public_host
     end
   end
 
   br
-  menu I18n.t('index.more_about'), "/about", 'gopherpedia.gopherspace.dk'
+  menu I18n.t('index.more_about'), "/about", public_host
 
 end
 
@@ -141,13 +169,13 @@ menu :about do
   block "So, I built Gopherpedia. It runs on Gopher2000 (https://github.com/muffinista/gopher2000), a Ruby library I wrote for developing Gopher services. The web proxy to Gopherpedia is GoPHPer (https://github.com/muffinista/gophper-proxy), which I also wrote."
   br
 
-  text_link "more about the Gopher protocol", "Gopher (protocol)", 'gopherpedia.gopherspace.dk'
+  text_link "more about the Gopher protocol", "Gopher (protocol)", public_host
 
-  http "gopher2000 - a ruby gopher server", "http://github.com/muffinista/gopher2000", 'gopherpedia.gopherspace.dk'
-  http "gophper-proxy - a modern PHP gopher proxy", "http://github.com/muffinista/gophper-proxy", 'gopherpedia.gopherspace.dk'
+  http "gopher2000 - a ruby gopher server", "http://github.com/muffinista/gopher2000", public_host
+  http "gophper-proxy - a modern PHP gopher proxy", "http://github.com/muffinista/gophper-proxy", public_host
 
   br
-  menu "back to gopherpedia", "/", 'gopherpedia.gopherspace.dk'
+  menu "back to gopherpedia", "/", public_host
 end
 
 
@@ -225,7 +253,7 @@ menu :search do |key, total, results, locale|
   text "RESULTS FOR #{key}"
   br
   results.each do |x|
-    text_link x, "#{prefix}/#{x}", 'gopherpedia.gopherspace.dk'
+    text_link x, "#{prefix}/#{x}", public_host
   end
   br
   text "Powered by Gopher 2000"
@@ -242,7 +270,7 @@ menu :error do |code|
   error "Error #{code.to_s}"
   br
   br
-  menu I18n.t('.back_to'), "/", 'gopherpedia.gopherspace.dk'
+  menu I18n.t('.back_to'), "/", public_host
 end
 
 text :article do |title, article|

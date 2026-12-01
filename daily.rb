@@ -21,18 +21,38 @@ class FeaturedContent
     @locale = locale
   end
 
-  def fetch(force=false)
-    @feed = @cache.get(@key) unless force
-    unless @feed
-      puts "feed not cached, fetch"
-      uri = URI("https://#{@locale}.wikipedia.org/w/api.php?action=featuredfeed&feed=featured&feedformat=atom")
-      data = Net::HTTP.get(uri)
-      @feed = Feedjira.parse(data)
 
-      @cache.set(@key, @feed)
+def fetch(force=false)
+  # Danish Wikipedia does not currently provide
+  # the featured article feed used by this application.
+  return [] if @locale.to_s == 'da'
+
+  @feed = @cache.get(@key) unless force
+
+  unless @feed
+    puts "feed not cached, fetch"
+
+    uri = URI("https://#{@locale}.wikipedia.org/w/api.php?action=featuredfeed&feed=featured&feedformat=atom")
+
+    response = Net::HTTP.get_response(uri)
+
+    unless response.is_a?(Net::HTTPSuccess)
+      raise "Wikipedia feed returned HTTP #{response.code}: #{uri}"
     end
 
-    result = []
+    @feed = Feedjira.parse(response.body)
+
+    unless @feed && @feed.entries
+      raise "Wikipedia returned an invalid Atom feed: #{uri}"
+    end
+
+    @cache.set(@key, @feed)
+  end
+
+  result = []
+  
+  # Keep the remainder of your existing method here.
+
 
     @feed.entries.each do |entry|
       doc = Nokogiri::HTML(entry.summary)

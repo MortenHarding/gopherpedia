@@ -1,0 +1,17 @@
+---
+da:
+  name: "Dansk"
+  index:
+    welcome: "Gopher-grænseflade til Wikipedia"
+    pick_a_language: "Vælg sprog / Choose language"
+    more_about: "Mere om Gopherpedia"
+    search_header: "Søg i Gopherpedia:"
+    search_input: "Søg i Gopherpedia"
+    featured_content: "Udvalgt indhold"
+    recent_pages: "Seneste sider"
+    options: "Sprog og information"
+  error:
+    heading: "Noget gik galt med denne forespørgsel"
+  powered_by: "Drevet af Gopher 2000, en Muffinlabs-produktion"
+  back_to: "Tilbage til Gopherpedia"
+  date: "%d. %B %Y"
